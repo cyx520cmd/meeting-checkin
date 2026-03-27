@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>会议签到系统</title>
+  <style>
+    body { margin: 0; font-family: Arial, sans-serif; background: #f5f7fb; color: #1f2a3a; }
+    .wrap { max-width: 900px; margin: 28px auto; background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 8px 24px rgba(20,35,60,.12); }
+    h1, h2 { margin: 0 0 10px; }
+    .muted { color: #50607a; font-size: 14px; margin-bottom: 14px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+    .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+    label { display: block; margin-bottom: 6px; font-weight: 700; }
+    input { width: 100%; box-sizing: border-box; border: 1px solid #d6deea; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+    button { border: none; border-radius: 8px; background: #2f6fed; color: #fff; padding: 10px 14px; cursor: pointer; font-weight: 700; }
+    .ok { color: #166534; font-size: 14px; }
+    .err { color: #b42318; font-size: 14px; }
+    .links { margin-top: 10px; font-size: 14px; word-break: break-all; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 8px; text-align: left; }
+    .qr img { max-width: 240px; height: auto; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <h1>会议签到系统（Netlify + Supabase）</h1>
+    <div class="muted">创建会议后，生成签到二维码；参会者填写姓名签到；管理员可查看并导出 CSV。</div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1) 创建会议</h2>
+        <label for="meetingName">会议名称</label>
+        <input id="meetingName" placeholder="例如：部门周会">
+        <button id="createBtn">生成签到链接</button>
+        <div id="createMsg"></div>
+        <div id="createResult" style="display:none;">
+          <div class="links"><strong>签到链接：</strong><span id="participantLink"></span></div>
+          <div class="links"><strong>管理员链接：</strong><span id="adminLink"></span></div>
+          <div class="qr" style="margin-top: 10px;"><canvas id="qrCanvas"></canvas></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2) 参会者签到</h2>
+        <label for="checkinToken">会议 Token</label>
+        <input id="checkinToken" placeholder="从签到链接里复制 token">
+        <label for="attendeeName">姓名</label>
+        <input id="attendeeName" placeholder="请输入姓名">
+        <button id="checkinBtn">提交签到</button>
+        <div id="checkinMsg"></div>
+      </section>
+
+      <section class="card">
+        <h2>3) 管理员查看与导出</h2>
+        <label for="adminToken">会议 Token</label>
+        <input id="adminToken" placeholder="从管理员链接里复制 token">
+        <button id="loadAdminBtn">加载签到名单</button>
+        <button id="exportBtn" style="margin-left: 8px; background:#16a34a;">导出 CSV</button>
+        <div id="adminMsg"></div>
+        <table id="adminTable" style="display:none;">
+          <thead><tr><th>#</th><th>姓名</th><th>签到时间</th></tr></thead>
+          <tbody id="adminTbody"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    function byId(id) { return document.getElementById(id); }
+    function setMsg(el, text, ok) {
+      el.className = ok ? "ok" : "err";
+      el.textContent = text;
+    }
+    function tokenFromUrl(url) {
+      const idx = url.lastIndexOf("/");
+      return idx >= 0 ? url.slice(idx + 1) : "";
+    }
+
+    byId("createBtn").addEventListener("click", async () => {
+      const meetingName = byId("meetingName").value.trim();
+      const msgEl = byId("createMsg");
+      if (!meetingName) {
+        setMsg(msgEl, "请输入会议名称", false);
+        return;
+      }
+      setMsg(msgEl, "创建中...", true);
+      const resp = await fetch("/api/create-meeting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ meeting_name: meetingName }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setMsg(msgEl, data.error || "创建失败", false);
+        return;
+      }
+      const token = data.meeting.token;
+      const base = window.location.origin;
+      const participant = base + "/checkin.html?token=" + encodeURIComponent(token);
+      const admin = base + "/admin.html?token=" + encodeURIComponent(token);
+      byId("participantLink").textContent = participant;
+      byId("adminLink").textContent = admin;
+      byId("createResult").style.display = "block";
+      QRCode.toCanvas(byId("qrCanvas"), participant, { width: 220 }, function (err) {
+        if (err) { setMsg(msgEl, "二维码生成失败: " + err.message, false); return; }
+      });
+      setMsg(msgEl, "会议创建成功", true);
+      byId("checkinToken").value = token;
+      byId("adminToken").value = token;
+    });
+
+    byId("checkinBtn").addEventListener("click", async () => {
+      const token = byId("checkinToken").value.trim();
+      const attendeeName = byId("attendeeName").value.trim();
+      const msgEl = byId("checkinMsg");
+      if (!token || !attendeeName) {
+        setMsg(msgEl, "请填写 token 和姓名", false);
+        return;
+      }
+      const resp = await fetch("/api/submit-checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, attendee_name: attendeeName }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setMsg(msgEl, data.error || "签到失败", false);
+        return;
+      }
+      setMsg(msgEl, "签到成功", true);
+    });
+
+    byId("loadAdminBtn").addEventListener("click", async () => {
+      const token = byId("adminToken").value.trim();
+      const msgEl = byId("adminMsg");
+      if (!token) {
+        setMsg(msgEl, "请输入 token", false);
+        return;
+      }
+      const resp = await fetch("/api/get-admin-data?token=" + encodeURIComponent(token));
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setMsg(msgEl, data.error || "加载失败", false);
+        return;
+      }
+      const rows = data.checkins || [];
+      const tbody = byId("adminTbody");
+      tbody.innerHTML = "";
+      rows.forEach((row, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = "<td>" + (i + 1) + "</td><td>" + row.attendee_name + "</td><td>" + row.checkin_time + "</td>";
+        tbody.appendChild(tr);
+      });
+      byId("adminTable").style.display = rows.length ? "table" : "none";
+      setMsg(msgEl, "已加载，签到人数: " + rows.length, true);
+    });
+
+    byId("exportBtn").addEventListener("click", () => {
+      const token = byId("adminToken").value.trim();
+      if (!token) {
+        setMsg(byId("adminMsg"), "请先输入 token", false);
+        return;
+      }
+      window.location.href = "/api/export-csv?token=" + encodeURIComponent(token);
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get("token");
+    if (t) {
+      byId("checkinToken").value = t;
+      byId("adminToken").value = t;
+    }
+  </script>
+</body>
+</html>

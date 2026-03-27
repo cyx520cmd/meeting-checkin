@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>签到管理</title>
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; background:#f5f7fb; color:#1f2a3a; }
+    .wrap { max-width:900px; margin:30px auto; background:#fff; border-radius:12px; padding:20px; box-shadow: 0 8px 24px rgba(20,35,60,.12);}
+    table { width:100%; border-collapse: collapse; margin-top:10px; }
+    th,td { border-bottom:1px solid #e2e8f0; text-align:left; padding:8px; font-size:14px; }
+    .bar { display:flex; gap:10px; align-items:center; margin-top:8px; }
+    button { border:none; border-radius:8px; padding:9px 13px; color:#fff; cursor:pointer; font-weight:700; }
+    .load { background:#2f6fed; } .export { background:#16a34a; }
+    .ok { color:#166534; font-size:14px; margin-top:10px; } .err { color:#b42318; font-size:14px; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>签到管理</h1>
+    <p>当前会议：<strong id="meetingName">-</strong></p>
+    <div class="bar">
+      <button class="load" id="loadBtn">刷新名单</button>
+      <button class="export" id="exportBtn">导出 CSV</button>
+    </div>
+    <div id="msg"></div>
+    <table>
+      <thead><tr><th>#</th><th>姓名</th><th>签到时间</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </main>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const token = (params.get("token") || "").trim();
+    const msgEl = document.getElementById("msg");
+    function setMsg(text, ok) { msgEl.className = ok ? "ok" : "err"; msgEl.textContent = text; }
+
+    async function loadData() {
+      if (!token) { setMsg("链接缺少 token 参数", false); return; }
+      const resp = await fetch("/api/get-admin-data?token=" + encodeURIComponent(token));
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) { setMsg(data.error || "加载失败", false); return; }
+      document.getElementById("meetingName").textContent = data.meeting.meeting_name;
+      const tbody = document.getElementById("tbody");
+      tbody.innerHTML = "";
+      (data.checkins || []).forEach((row, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = "<td>"+(i+1)+"</td><td>"+row.attendee_name+"</td><td>"+row.checkin_time+"</td>";
+        tbody.appendChild(tr);
+      });
+      setMsg("加载成功，签到人数：" + (data.checkins || []).length, true);
+    }
+
+    document.getElementById("loadBtn").addEventListener("click", loadData);
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      if (!token) { setMsg("链接缺少 token 参数", false); return; }
+      window.location.href = "/api/export-csv?token=" + encodeURIComponent(token);
+    });
+    loadData();
+  </script>
+</body>
+</html>

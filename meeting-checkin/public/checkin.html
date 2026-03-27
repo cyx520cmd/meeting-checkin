@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>会议签到</title>
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; background:#f5f7fb; color:#1f2a3a; }
+    .wrap { max-width:520px; margin:36px auto; background:#fff; border-radius:12px; padding:22px; box-shadow: 0 8px 24px rgba(20,35,60,.12);}
+    input { width:100%; box-sizing:border-box; padding:10px; border:1px solid #d6deea; border-radius:8px; margin-bottom:10px; }
+    button { border:none; border-radius:8px; background:#16a34a; color:#fff; padding:10px 14px; font-weight:700; cursor:pointer; width:100%; }
+    .ok { color:#166534; font-size:14px; margin-top:10px; } .err { color:#b42318; font-size:14px; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>会议签到</h1>
+    <p>请填写姓名提交签到。</p>
+    <input id="attendeeName" placeholder="请输入姓名">
+    <button id="submitBtn">提交签到</button>
+    <div id="msg"></div>
+  </main>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const token = (params.get("token") || "").trim();
+    const msgEl = document.getElementById("msg");
+    function setMsg(text, ok) { msgEl.className = ok ? "ok" : "err"; msgEl.textContent = text; }
+    if (!token) setMsg("链接缺少 token 参数", false);
+
+    document.getElementById("submitBtn").addEventListener("click", async () => {
+      const attendeeName = document.getElementById("attendeeName").value.trim();
+      if (!token || !attendeeName) { setMsg("请填写姓名", false); return; }
+      const resp = await fetch("/api/submit-checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, attendee_name: attendeeName })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) { setMsg(data.error || "签到失败", false); return; }
+      setMsg("签到成功", true);
+    });
+  </script>
+</body>
+</html>

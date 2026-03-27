@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ meeting_name }} - 签到名单</title>
+  <style>
+    body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #f5f7fb; color: #1f2a3a; }
+    .wrap { max-width: 860px; margin: 40px auto; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 8px 24px rgba(20,35,60,.12); }
+    h1 { margin: 0 0 8px; font-size: 22px; }
+    p { margin: 0 0 10px; color: #50607a; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; font-weight: 600; }
+    .top-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+    a.btn { display: inline-block; padding: 8px 14px; border-radius: 8px; background: #2f6fed; color: #fff; text-decoration: none; font-size: 14px; }
+    .count { font-size: 14px; color:#475569; }
+    .empty { margin-top: 16px; font-size: 14px; color:#64748b; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>{{ meeting_name }} - 签到名单</h1>
+    <p>此页面用于管理员查看和导出签到记录，请勿将此链接分享给参会人员。</p>
+
+    <div class="top-bar">
+      <div class="count">当前已签到人数：<strong>{{ count }}</strong></div>
+      <div>
+        <a class="btn" href="/admin/{{ token }}/export">导出 CSV</a>
+      </div>
+    </div>
+
+    {% if checkin_rows %}
+      <table>
+        <thead>
+          <tr>
+            <th>序号</th>
+            <th>姓名</th>
+            <th>签到时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in checkin_rows %}
+            <tr>
+              <td>{{ loop.index }}</td>
+              <td>{{ row["attendee_name"] }}</td>
+              <td>{{ row["checkin_time"] }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty">暂时还没有签到记录。</div>
+    {% endif %}
+  </main>
+</body>
+</html>
+
